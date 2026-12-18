@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseTrack — Heartbeat & Blood Pressure Tracker (Presentation Prototype)</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            matte: '#0A0A0C',
+            charcoal: '#141418',
+            card: '#1A1A20',
+            borderline: '#2A2A34',
+            gold: '#D4AF37',
+            crimson: '#E11D48',
+            emeraldStatus: '#10B981',
+            amberStatus: '#F59E0B'
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body {
+      background-color: #0A0A0C;
+      color: #F4F4F6;
+      font-family: 'Inter', sans-serif;
+    }
+    .tab-active {
+      background-color: #1A1A20;
+      color: #D4AF37;
+      border-color: rgba(212, 175, 55, 0.55);
+      box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.25);
+    }
+    .glass-border {
+      border: 1px solid #2A2A34;
+    }
+    .presentation-mode .hide-in-presentation {
+      display: none !important;
+    }
+    .presentation-mode {
+      font-size: 105%;
+    }
+    .fade-in {
+      animation: fadeIn 0.22s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #141418; }
+    ::-webkit-scrollbar-thumb { background: #2A2A34; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3F3F4E; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-gold/30 selection:text-white">
+
+  <!-- Persistent Subtle Disclaimer Banner -->
+  <div class="bg-charcoal border-b border-borderline px-4 py-1.5 text-center text-xs text-zinc-300 flex items-center justify-center gap-2">
+    <span class="inline-block w-2 h-2 rounded-full bg-gold animate-pulse shrink-0"></span>
+    <span><strong class="text-gold font-semibold">Prototype / Educational Demo</strong> — Not for medical diagnosis. Always consult a licensed physician for clinical readings.</span>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 flex flex-col gap-5">
+
+    <!-- Top Header -->
+    <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-charcoal glass-border rounded-2xl p-4 sm:p-5">
+      <!-- Brand & Live Clock -->
+      <div class="flex flex-wrap items-center justify-between lg:justify-start gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-gold/20 via-crimson/10 to-charcoal border border-gold/40 flex items-center justify-center shadow-lg">
+            <svg class="w-6 h-6 text-crimson" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">PulseTrack</h1>
+              <span class="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full bg-gold/15 text-gold border border-gold/30">v2.0</span>
+            </div>
+            <p class="text-xs text-zinc-400">Heartbeat &amp; Blood Pressure Monitor</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 pl-0 lg:pl-4 lg:border-l border-borderline">
+          <div class="text-right lg:text-left">
+            <div id="liveClock" class="text-sm font-semibold text-white tabular-nums">--:--:-- --</div>
+            <div id="liveDate" class="text-[11px] text-zinc-400">Loading date...</div>
+          </div>
+          <!-- Presentation Mode Toggle Badge -->
+          <button id="presentationToggleBtn" type="button"
+            class="px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1.5 bg-card text-zinc-300 border-borderline hover:border-gold/50 hover:text-gold"
+            title="Toggle Presentation Mode">
+            <span id="presentationDot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+            <span id="presentationLabel">Presentation Mode</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Navigation Tabs -->
+      <nav class="flex bg-matte p-1 rounded-xl border border-borderline overflow-x-auto gap-1" role="tablist">
+        <button id="tabBtn-dashboard" data-tab="dashboard" role="tab"
+          class="tab-btn tab-active flex-1 lg:flex-none px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium border border-transparent transition-all whitespace-nowrap">
+          Dashboard
+        </button>
+        <button id="tabBtn-ppg" data-tab="ppg" role="tab"
+          class="tab-btn flex-1 lg:flex-none px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-zinc-400 hover:text-white border border-transparent transition-all whitespace-nowrap">
+          Live Pulse Check (PPG)
+        </button>
+        <button id="tabBtn-log" data-tab="log" role="tab"
+          class="tab-btn flex-1 lg:flex-none px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-zinc-400 hover:text-white border border-transparent transition-all whitespace-nowrap">
+          BP &amp; HR Log
+        </button>
+        <button id="tabBtn-insights" data-tab="insights" role="tab"
+          class="tab-btn flex-1 lg:flex-none px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-zinc-400 hover:text-white border border-transparent transition-all whitespace-nowrap">
+          Insights &amp; Guide
+        </button>
+      </nav>
+    </header>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-card border border-gold/50 text-sm text-white shadow-2xl">
+      <span class="w-2 h-2 rounded-full bg-gold shrink-0"></span>
+      <span id="toastText"></span>
+    </div>
+
+    <!-- Custom Confirm Modal -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+      <div class="bg-card border border-borderline rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+        <h3 id="confirmTitle" class="text-lg font-semibold text-white">Confirm Action</h3>
+        <p id="confirmMessage" class="text-sm text-zinc-400">Are you sure you want to proceed?</p>
+        <div class="flex justify-end gap-3 pt-2">
+          <button id="confirmCancelBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-zinc-300 bg-charcoal hover:bg-zinc-800 border border-borderline transition">
+            Cancel
+          </button>
+          <button id="confirmOkBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-crimson hover:bg-rose-600 transition">
+            Confirm
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= TAB 1: DASHBOARD ================= -->
+    <section id="tab-dashboard" class="fade-in space-y-5">
+      <!-- 4 KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Latest BP -->
+        <div class="bg-charcoal glass-border rounded-2xl p-5 flex flex-col justify-between gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs uppercase tracking-wider text-zinc-400 font-medium">Latest Blood Pressure</span>
+            <svg class="w-4 h-4 text-gold" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M5 12h14"/>
+            </svg>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-bp" class="text-3xl font-bold text-white tabular-nums">—</span>
+            <span class="text-xs text-zinc-400">mmHg</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span id="kpi-status-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-card text-zinc-400 border border-borderline">
+              No data
+            </span>
+            <span id="kpi-bp-time" class="text-[11px] text-zinc-500 truncate">—</span>
+          </div>
+        </div>
+
+        <!-- Resting Heart Rate -->
+        <div class="bg-charcoal glass-border rounded-2xl p-5 flex flex-col justify-between gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs uppercase tracking-wider text-zinc-400 font-medium">Resting Heart Rate</span>
+            <svg class="w-4 h-4 text-crimson" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </svg>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-hr" class="text-3xl font-bold text-white tabular-nums">—</span>
+            <span class="text-xs text-zinc-400">BPM</span>
+          </div>
+          <span id="kpi-hr-note" class="text-xs text-zinc-500">Latest pulse reading</span>
+        </div>
+
+        <!-- Average BP -->
+        <div class="bg-charcoal glass-border rounded-2xl p-5 flex flex-col justify-between gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs uppercase tracking-wider text-zinc-400 font-medium">Average BP</span>
+            <svg class="w-4 h-4 text-emeraldStatus" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4"/>
+            </svg>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-avg-bp" class="text-3xl font-bold text-white tabular-nums">—</span>
+            <span class="text-xs text-zinc-400">mmHg</span>
+          </div>
+          <span id="kpi-avg-hr" class="text-xs text-zinc-500">Avg HR: — BPM</span>
+        </div>
+
+        <!-- Total Readings -->
+        <div class="bg-charcoal glass-border rounded-2xl p-5 flex flex-col justify-between gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs uppercase tracking-wider text-zinc-400 font-medium">Total Readings</span>
+            <svg class="w-4 h-4 text-amberStatus" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6h6v6M9 7h6M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/>
+            </svg>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-total" class="text-3xl font-bold text-white tabular-nums">0</span>
+            <span class="text-xs text-zinc-400">entries</span>
+          </div>
+          <span id="kpi-range-note" class="text-xs text-zinc-500">Stored locally on device</span>
+        </div>
+      </div>
+
+      <!-- Actions & Range Filters -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-zinc-400 font-medium mr-1">Range:</span>
+          <button data-range="all" class="range-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-gold text-black transition">All</button>
+          <button data-range="7" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-charcoal text-zinc-300 border border-borderline hover:border-gold/40 transition">Last 7</button>
+          <button data-range="14" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-charcoal text-zinc-300 border border-borderline hover:border-gold/40 transition">Last 14</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="switchTab('log')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-gold text-black hover:bg-yellow-500 transition shadow">
+            + Log Reading
+          </button>
+          <button id="dashExportBtn" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-charcoal hover:bg-card text-zinc-200 border border-borderline transition">
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- Dual-Line Trend Chart Card -->
+      <div class="bg-charcoal glass-border rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Blood Pressure &amp; Pulse Trends</h2>
+            <p class="text-xs text-zinc-400">Dual-axis interactive view: Systolic/Diastolic (mmHg) &amp; Heart Rate (BPM)</p>
+          </div>
+        </div>
+        <div id="chartContainer" class="w-full h-72 sm:h-80 hidden">
+          <canvas id="trendChart"></canvas>
+        </div>
+        <!-- Empty State -->
+        <div id="dashboardEmptyState" class="py-14 text-center space-y-4">
+          <div class="w-14 h-14 rounded-2xl bg-card border border-borderline mx-auto flex items-center justify-center text-gold">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4l3-8 4 14 3-6h4"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-white font-semibold text-base">Ready for Live Logging</h3>
+            <p class="text-sm text-zinc-400 mt-1 max-w-md mx-auto">Add your own reading manually or run the Live Pulse Check (PPG) to start tracking your blood pressure and heart rate.</p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button onclick="switchTab('log')" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-gold text-black hover:bg-yellow-500 transition">
+              + Add First Reading
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 2: LIVE PULSE CHECK (PPG) ================= -->
+    <section id="tab-ppg" class="hidden fade-in space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left Panel: Camera + Simulation Controls -->
+        <div class="lg:col-span-5 bg-charcoal glass-border rounded-2xl p-5 flex flex-col justify-between gap-5">
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-semibold text-white">Optical Pulse Sensor (PPG)</h2>
+              <span id="ppgStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-card text-zinc-400 border border-borderline">Idle</span>
+            </div>
+
+            <!-- Camera Preview -->
+            <div class="relative rounded-xl overflow-hidden bg-matte border border-borderline aspect-video flex items-center justify-center">
+              <video id="ppgVideo" class="w-full h-full object-cover hidden" playsinline muted></video>
+              <canvas id="ppgSampleCanvas" width="64" height="64" class="hidden"></canvas>
+              <div id="ppgVideoPlaceholder" class="text-center p-4 space-y-2">
+                <div class="w-10 h-10 rounded-full bg-crimson/15 border border-crimson/40 text-crimson flex items-center justify-center mx-auto">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                  </svg>
+                </div>
+                <p class="text-xs text-zinc-300">Gently cover the rear camera lens with your fingertip for live PPG detection.</p>
+                <p class="text-[11px] text-zinc-500">On a laptop/projector? Use <strong class="text-gold">Simulate Pulse (Demo)</strong> below.</p>
+              </div>
+            </div>
+
+            <!-- Torch & Audio Controls -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-card p-3 rounded-xl border border-borderline">
+              <label class="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input id="audioBeepToggle" type="checkbox" class="accent-gold w-4 h-4 rounded" />
+                <span>Audio Beep (Pulse Tone)</span>
+              </label>
+              <button id="torchToggleBtn" type="button" disabled
+                class="text-xs px-3 py-1 rounded-lg bg-matte border border-borderline text-zinc-400 disabled:opacity-40 hover:border-gold/50 hover:text-gold transition">
+                Flash/Torch: Off
+              </button>
+            </div>
+
+            <!-- Simulation Presets -->
+            <div class="space-y-2">
+              <span class="text-xs font-medium text-zinc-400 uppercase tracking-wider">Demo Simulation Preset</span>
+              <div class="grid grid-cols-3 gap-2">
+                <button data-bpm="72" class="sim-preset-btn py-2 px-2 rounded-xl text-xs font-semibold bg-emeraldStatus/20 text-emeraldStatus border border-emeraldStatus/50 transition">
+                  Resting (72)
+                </button>
+                <button data-bpm="98" class="sim-preset-btn py-2 px-2 rounded-xl text-xs font-medium bg-card text-zinc-300 border border-borderline hover:border-amberStatus/50 transition">
+                  Active (98)
+                </button>
+                <button data-bpm="118" class="sim-preset-btn py-2 px-2 rounded-xl text-xs font-medium bg-card text-zinc-300 border border-borderline hover:border-crimson/50 transition">
+                  Elevated (118)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Sensor Buttons -->
+          <div class="space-y-2.5">
+            <button id="toggleSimBtn" class="w-full py-2.5 rounded-xl text-sm font-semibold bg-gold text-black hover:bg-yellow-500 transition shadow-md">
+              Simulate Pulse (Demo)
+            </button>
+            <button id="toggleCameraBtn" class="w-full py-2.5 rounded-xl text-sm font-medium bg-card hover:bg-zinc-800 text-zinc-200 border border-borderline transition">
+              Start Live Camera PPG
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Panel: Waveform, Progress Ring & Output -->
+        <div class="lg:col-span-7 bg-charcoal glass-border rounded-2xl p-5 flex flex-col justify-between gap-5">
+          <!-- Top Metrics Row with SVG Progress Ring -->
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <!-- Circular Progress Ring (15s Scan) -->
+              <div class="relative w-20 h-20 flex items-center justify-center shrink-0">
+                <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+                  <circle cx="40" cy="40" r="34" fill="none" stroke="#2A2A34" stroke-width="6"/>
+                  <circle id="scanProgressCircle" cx="40" cy="40" r="34" fill="none" stroke="#D4AF37" stroke-width="6"
+                    stroke-linecap="round" stroke-dasharray="213.628" stroke-dashoffset="213.628" class="transition-all duration-150"/>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="scanTimerText" class="text-sm font-bold text-white tabular-nums">15s</span>
+                  <span class="text-[9px] uppercase tracking-wider text-zinc-400">Scan</span>
+                </div>
+              </div>
+
+              <div>
+                <span class="text-xs uppercase tracking-wider text-zinc-400 font-medium">Estimated Heart Rate</span>
+                <div class="flex items-baseline gap-2 mt-0.5">
+                  <span id="ppgBpmDisplay" class="text-4xl sm:text-5xl font-extrabold text-crimson tabular-nums">—</span>
+                  <span class="text-sm text-zinc-400 font-medium">BPM</span>
+                </div>
+                <p id="ppgScanHint" class="text-xs text-zinc-500 mt-0.5">Start Camera or Simulation to begin 15s scan.</p>
+              </div>
+            </div>
+
+            <button id="useBpmBtn" disabled
+              class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-emeraldStatus/20 text-emeraldStatus border border-emeraldStatus/40 hover:bg-emeraldStatus hover:text-black disabled:opacity-40 disabled:cursor-not-allowed transition">
+              Use This BPM in Log
+            </button>
+          </div>
+
+          <!-- Real-Time Waveform Canvas -->
+          <div class="w-full h-56 sm:h-64 bg-matte rounded-xl border border-borderline overflow-hidden relative">
+            <canvas id="waveformCanvas" class="w-full h-full block"></canvas>
+            <div class="absolute top-3 left-3 text-[11px] font-mono text-zinc-500 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-crimson"></span>
+              <span>PPG / PQRST OPTICAL WAVEFORM</span>
+            </div>
+          </div>
+
+          <p class="text-xs text-zinc-400 leading-relaxed">
+            <strong class="text-zinc-200">Note for Presenters:</strong> This live waveform demonstrates how optical PPG detects pulse peaks from subtle blood-volume brightness changes without relying on restricted OS fingerprint biometrics.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 3: BP & HR LOG ================= -->
+    <section id="tab-log" class="hidden fade-in space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Entry Form -->
+        <div class="lg:col-span-4 bg-charcoal glass-border rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 id="formHeading" class="text-base font-semibold text-white">Log Reading</h2>
+            <span id="formCategoryPreview" class="text-xs px-2.5 py-1 rounded-full bg-card text-zinc-400 border border-borderline font-medium">
+              Enter BP
+            </span>
+          </div>
+
+          <form id="readingForm" class="space-y-3.5">
+            <input type="hidden" id="editingId" value="" />
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-zinc-400 mb-1">Systolic (mmHg)</label>
+                <input id="inputSys" type="number" min="50" max="280" required placeholder="120"
+                  class="w-full px-3 py-2.5 rounded-xl bg-matte border border-borderline text-white text-sm focus:outline-none focus:border-gold" />
+              </div>
+              <div>
+                <label class="block text-xs text-zinc-400 mb-1">Diastolic (mmHg)</label>
+                <input id="inputDia" type="number" min="30" max="180" required placeholder="80"
+                  class="w-full px-3 py-2.5 rounded-xl bg-matte border border-borderline text-white text-sm focus:outline-none focus:border-gold" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-zinc-400 mb-1">Heart Rate (BPM)</label>
+                <input id="inputHr" type="number" min="30" max="240" required placeholder="72"
+                  class="w-full px-3 py-2.5 rounded-xl bg-matte border border-borderline text-white text-sm focus:outline-none focus:border-gold" />
+              </div>
+              <div>
+                <label class="block text-xs text-zinc-400 mb-1">Activity Tag</label>
+                <select id="inputTag" class="w-full px-3 py-2.5 rounded-xl bg-matte border border-borderline text-white text-sm focus:outline-none focus:border-gold">
+                  <option value="Resting">Resting</option>
+                  <option value="Morning">Morning</option>
+                  <option value="Evening">Evening</option>
+                  <option value="Post-Workout">Post-Workout</option>
+                  <option value="Stressed">Stressed</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">Date &amp; Time</label>
+              <input id="inputDateTime" type="datetime-local" required
+                class="w-full px-3 py-2.5 rounded-xl bg-matte border border-borderline text-white text-sm focus:outline-none focus:border-gold" />
+            </div>
+
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">Notes (optional)</label>
+              <textarea id="inputNotes" rows="2" placeholder="e.g. Seated for 5 mins, after water..."
+                class="w-full px-3 py-2 rounded-xl bg-matte border border-borderline text-white text-sm focus:outline-none focus:border-gold resize-none"></textarea>
+            </div>
+
+            <div class="flex gap-2 pt-1">
+              <button id="submitReadingBtn" type="submit" class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-gold text-black hover:bg-yellow-500 transition shadow-md">
+                Save Reading
+              </button>
+              <button id="cancelEditBtn" type="button" class="hidden px-4 py-2.5 rounded-xl text-sm font-medium bg-card text-zinc-300 border border-borderline hover:bg-zinc-800 transition">
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Searchable History Table -->
+        <div class="lg:col-span-8 bg-charcoal glass-border rounded-2xl p-5 flex flex-col gap-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-semibold text-white">History Log</h2>
+              <p class="text-xs text-zinc-400">Saved locally via <code class="text-gold">localStorage</code></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="searchLogInput" type="text" placeholder="Search tag, notes, status..."
+                class="px-3 py-1.5 rounded-xl bg-matte border border-borderline text-xs text-white focus:outline-none focus:border-gold w-48 sm:w-56" />
+              <button id="logExportBtn" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-card hover:bg-zinc-800 text-zinc-200 border border-borderline transition">
+                Export CSV
+              </button>
+              <button id="clearAllBtn" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-crimson/15 hover:bg-crimson text-crimson hover:text-white border border-crimson/40 transition">
+                Clear All
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto max-h-[440px] overflow-y-auto rounded-xl border border-borderline">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead class="bg-matte text-xs uppercase text-zinc-400 sticky top-0 z-10">
+                <tr>
+                  <th class="px-4 py-3 font-medium">Date &amp; Time</th>
+                  <th class="px-4 py-3 font-medium">BP (mmHg)</th>
+                  <th class="px-4 py-3 font-medium">HR</th>
+                  <th class="px-4 py-3 font-medium">AHA Status</th>
+                  <th class="px-4 py-3 font-medium">Activity / Notes</th>
+                  <th class="px-4 py-3 font-medium text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="logTableBody" class="divide-y divide-borderline text-zinc-200">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 4: INSIGHTS & PRESENTER GUIDE ================= -->
+    <section id="tab-insights" class="hidden fade-in space-y-5">
+      <!-- Automated Summary Stats -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Highest / Lowest & Averages -->
+        <div class="lg:col-span-5 bg-charcoal glass-border rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-semibold text-white">Trend Summary</h2>
+          <div id="insightsEmptyMsg" class="py-10 text-center text-sm text-zinc-400">
+            Log readings in the BP &amp; HR Log tab to generate automated health insights.
+          </div>
+          <div id="insightsStatsGrid" class="hidden grid grid-cols-2 gap-3">
+            <div class="bg-card border border-borderline rounded-xl p-3.5">
+              <span class="text-[11px] text-zinc-400 uppercase tracking-wider">Avg Systolic / Dia</span>
+              <div id="ins-avg-bp" class="text-xl font-bold text-white mt-1 tabular-nums">—</div>
+            </div>
+            <div class="bg-card border border-borderline rounded-xl p-3.5">
+              <span class="text-[11px] text-zinc-400 uppercase tracking-wider">Average Pulse</span>
+              <div id="ins-avg-hr" class="text-xl font-bold text-emeraldStatus mt-1 tabular-nums">—</div>
+            </div>
+            <div class="bg-card border border-borderline rounded-xl p-3.5">
+              <span class="text-[11px] text-zinc-400 uppercase tracking-wider">Highest BP</span>
+              <div id="ins-high-bp" class="text-lg font-bold text-crimson mt-1 tabular-nums">—</div>
+              <div id="ins-high-date" class="text-[10px] text-zinc-500 mt-0.5">—</div>
+            </div>
+            <div class="bg-card border border-borderline rounded-xl p-3.5">
+              <span class="text-[11px] text-zinc-400 uppercase tracking-wider">Lowest BP</span>
+              <div id="ins-low-bp" class="text-lg font-bold text-gold mt-1 tabular-nums">—</div>
+              <div id="ins-low-date" class="text-[10px] text-zinc-500 mt-0.5">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Category Distribution Bar Chart -->
+        <div class="lg:col-span-7 bg-charcoal glass-border rounded-2xl p-5 flex flex-col gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">AHA Category Distribution</h2>
+            <p class="text-xs text-zinc-400">Breakdown of logged readings across blood pressure stages</p>
+          </div>
+          <div class="w-full h-56">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsible Presenter Guide / Q&A -->
+      <div class="bg-charcoal glass-border rounded-2xl overflow-hidden">
+        <button id="guideAccordionBtn" type="button" class="w-full p-5 flex items-center justify-between text-left hover:bg-card/60 transition">
+          <div class="flex items-center gap-3">
+            <span class="w-8 h-8 rounded-lg bg-gold/15 border border-gold/40 text-gold flex items-center justify-center text-sm font-bold">?</span>
+            <div>
+              <h3 class="text-base font-semibold text-white">How This Prototype Works (Presenter Guide &amp; Q&amp;A)</h3>
+              <p class="text-xs text-zinc-400">Key technical talking points for explaining PPG, fingerprint limitations, and BP tracking.</p>
+            </div>
+          </div>
+          <svg id="guideChevron" class="w-5 h-5 text-zinc-400 transition-transform rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+
+        <div id="guideAccordionContent" class="px-5 pb-5 border-t border-borderline pt-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-zinc-300">
+          <div class="bg-card border border-borderline rounded-xl p-4 space-y-1.5">
+            <h4 class="font-semibold text-gold">1. Why Not Fingerprint Scanner?</h4>
+            <p class="text-xs text-zinc-400 leading-relaxed">
+              Modern smartphones lock the fingerprint sensor inside a secure hardware enclave. Web browsers and third-party apps only receive a binary <strong class="text-zinc-200">success/fail</strong> authentication token — never raw optical images or pulse waveforms.
+            </p>
+          </div>
+          <div class="bg-card border border-borderline rounded-xl p-4 space-y-1.5">
+            <h4 class="font-semibold text-gold">2. How Optical PPG Works</h4>
+            <p class="text-xs text-zinc-400 leading-relaxed">
+              Photoplethysmography (PPG) shines the rear flash through a fingertip into the camera. Every heartbeat pushes a pulse of blood that subtly changes red-channel brightness. Our canvas loop graphs those waves and estimates BPM.
+            </p>
+          </div>
+          <div class="bg-card border border-borderline rounded-xl p-4 space-y-1.5">
+            <h4 class="font-semibold text-gold">3. Accurate Blood Pressure</h4>
+            <p class="text-xs text-zinc-400 leading-relaxed">
+              Standard phones lack an inflatable pressure cuff. For real BP tracking, this architecture supports manual logging from a validated arm cuff (or future Web Bluetooth / BLE sync with smart monitors).
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Footer -->
+  <footer class="border-t border-borderline py-3.5 text-center text-xs text-zinc-500">
+    PulseTrack — Interactive Health Tracking Prototype. All data stays locally in your browser.
+  </footer>
+
+  <script>
+    /* =====================================================================
+       STATE & CONSTANTS
+    ===================================================================== */
+    const STORAGE_KEY = 'pulsetrack_presentation_v2';
+    let readings = [];
+    let currentRange = 'all'; // 'all' | '7' | '14'
+    let trendChart = null;
+    let categoryChart = null;
+
+    // PPG & Simulation state
+    let cameraStream = null;
+    let torchEnabled = false;
+    let ppgMode = 'idle'; // 'idle' | 'camera' | 'sim'
+    let ppgAnimId = null;
+    let waveformBuffer = [];
+    let redHistory = [];
+    let beatIntervals = [];
+    let lastBeatTime = 0;
+    let currentEstimatedBpm = null;
+    let simTargetBpm = 72;
+    let simPhase = 0;
+    let scanStartTime = 0;
+    const SCAN_DURATION_MS = 15000;
+    let lastBeepPhase = false;
+    let audioCtx = null;
+
+    /* =====================================================================
+       LIVE CLOCK & PRESENTATION MODE
+    ===================================================================== */
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('liveClock').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      document.getElementById('liveDate').textContent = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    document.getElementById('presentationToggleBtn').addEventListener('click', () => {
+      const isPres = document.body.classList.toggle('presentation-mode');
+      const dot = document.getElementById('presentationDot');
+      const label = document.getElementById('presentationLabel');
+      const btn = document.getElementById('presentationToggleBtn');
+      if (isPres) {
+        dot.className = 'w-2 h-2 rounded-full bg-gold animate-pulse';
+        label.textContent = 'Presenting';
+        btn.className = 'px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1.5 bg-gold/15 text-gold border-gold/60';
+        showToast('Presentation Mode enabled.');
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-zinc-500';
+        label.textContent = 'Presentation Mode';
+        btn.className = 'px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1.5 bg-card text-zinc-300 border-borderline hover:border-gold/50 hover:text-gold';
+        showToast('Presentation Mode disabled.');
+      }
+    });
+
+    /* =====================================================================
+       UTILITIES: TOAST, MODAL, LOCAL DATETIME
+    ===================================================================== */
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 3000);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirmModal');
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const cancelBtn = document.getElementById('confirmCancelBtn');
+      const okBtn = document.getElementById('confirmOkBtn');
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        cancelBtn.onclick = null;
+        okBtn.onclick = null;
+      };
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => { cleanup(); onConfirm(); };
+    }
+
+    function getLocalDateTimeValue(date = new Date()) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    function resetDateTimeInput() {
+      document.getElementById('inputDateTime').value = getLocalDateTimeValue();
+    }
+
+    /* =====================================================================
+       AHA BLOOD PRESSURE CLASSIFICATION
+    ===================================================================== */
+    function classifyBP(sys, dia) {
+      if (!sys || !dia) {
+        return { label: '—', key: 'None', cls: 'bg-card text-zinc-400 border-borderline' };
+      }
+      if (sys > 180 || dia > 120) {
+        return { label: 'Hypertensive Crisis', key: 'Crisis', cls: 'bg-rose-600/25 text-rose-400 border-rose-500/60' };
+      }
+      if (sys >= 140 || dia >= 90) {
+        return { label: 'Stage 2', key: 'Stage 2', cls: 'bg-crimson/20 text-crimson border-crimson/50' };
+      }
+      if ((sys >= 130 && sys <= 139) || (dia >= 80 && dia <= 89)) {
+        return { label: 'Stage 1', key: 'Stage 1', cls: 'bg-amberStatus/20 text-amberStatus border-amberStatus/50' };
+      }
+      if (sys >= 120 && sys <= 129 && dia < 80) {
+        return { label: 'Elevated', key: 'Elevated', cls: 'bg-gold/15 text-gold border-gold/40' };
+      }
+      return { label: 'Normal', key: 'Normal', cls: 'bg-emeraldStatus/15 text-emeraldStatus border-emeraldStatus/40' };
+    }
+
+    /* =====================================================================
+       STORAGE & SAMPLE DATA
+    ===================================================================== */
+    function loadReadings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        readings = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(readings)) readings = [];
+      } catch (e) {
+        readings = [];
+      }
+    }
+
+    function saveReadings() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(readings));
+    }
+
+    /* =====================================================================
+       NAVIGATION TABS
+    ===================================================================== */
+    function switchTab(tabName) {
+      ['dashboard', 'ppg', 'log', 'insights'].forEach(t => {
+        const sec = document.getElementById(`tab-${t}`);
+        const btn = document.getElementById(`tabBtn-${t}`);
+        if (t === tabName) {
+          sec.classList.remove('hidden');
+          btn.classList.add('tab-active');
+          btn.classList.remove('text-zinc-400');
+        } else {
+          sec.classList.add('hidden');
+          btn.classList.remove('tab-active');
+          btn.classList.add('text-zinc-400');
+        }
+      });
+      if (tabName === 'dashboard') renderDashboard();
+      if (tabName === 'ppg') resizeWaveformCanvas();
+      if (tabName === 'insights') renderInsights();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    /* =====================================================================
+       DASHBOARD & RANGE FILTERS
+    ===================================================================== */
+    document.querySelectorAll('.range-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentRange = btn.dataset.range;
+        document.querySelectorAll('.range-btn').forEach(b => {
+          b.className = 'range-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-charcoal text-zinc-300 border border-borderline hover:border-gold/40 transition';
+        });
+        btn.className = 'range-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-gold text-black transition';
+        renderDashboard();
+      });
+    });
+
+    function getFilteredReadings() {
+      if (currentRange === 'all') return readings;
+      const limit = parseInt(currentRange, 10);
+      return readings.slice(0, limit);
+    }
+
+    function renderDashboard() {
+      const kpiBp = document.getElementById('kpi-bp');
+      const kpiBpTime = document.getElementById('kpi-bp-time');
+      const kpiStatus = document.getElementById('kpi-status-badge');
+      const kpiHr = document.getElementById('kpi-hr');
+      const kpiAvgBp = document.getElementById('kpi-avg-bp');
+      const kpiAvgHr = document.getElementById('kpi-avg-hr');
+      const kpiTotal = document.getElementById('kpi-total');
+      const emptyState = document.getElementById('dashboardEmptyState');
+      const chartContainer = document.getElementById('chartContainer');
+
+      kpiTotal.textContent = readings.length;
+
+      if (readings.length === 0) {
+        kpiBp.textContent = '—';
+        kpiBpTime.textContent = '—';
+        kpiStatus.textContent = 'No data';
+        kpiStatus.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-card text-zinc-400 border border-borderline';
+        kpiHr.textContent = '—';
+        kpiAvgBp.textContent = '—';
+        kpiAvgHr.textContent = 'Avg HR: — BPM';
+        emptyState.classList.remove('hidden');
+        chartContainer.classList.add('hidden');
+        if (trendChart) { trendChart.destroy(); trendChart = null; }
+        return;
+      }
+
+      const latest = readings[0];
+      kpiBp.textContent = `${latest.sys}/${latest.dia}`;
+      kpiBpTime.textContent = new Date(latest.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' });
+      const status = classifyBP(latest.sys, latest.dia);
+      kpiStatus.textContent = status.label;
+      kpiStatus.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${status.cls}`;
+      kpiHr.textContent = latest.hr;
+
+      const avgSys = Math.round(readings.reduce((a, r) => a + r.sys, 0) / readings.length);
+      const avgDia = Math.round(readings.reduce((a, r) => a + r.dia, 0) / readings.length);
+      const avgHr = Math.round(readings.reduce((a, r) => a + r.hr, 0) / readings.length);
+      kpiAvgBp.textContent = `${avgSys}/${avgDia}`;
+      kpiAvgHr.textContent = `Avg HR: ${avgHr} BPM`;
+
+      emptyState.classList.add('hidden');
+      chartContainer.classList.remove('hidden');
+
+      const filtered = [...getFilteredReadings()].reverse();
+      const labels = filtered.map(r => {
+        const d = new Date(r.timestamp);
+        return `${d.getMonth() + 1}/${d.getDate()}`;
+      });
+
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      if (trendChart) trendChart.destroy();
+
+      trendChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Systolic (mmHg)',
+              data: filtered.map(r => r.sys),
+              borderColor: '#D4AF37',
+              backgroundColor: 'rgba(212, 175, 55, 0.1)',
+              tension: 0.35,
+              borderWidth: 2.5,
+              pointRadius: 3.5,
+              yAxisID: 'yBP'
+            },
+            {
+              label: 'Diastolic (mmHg)',
+              data: filtered.map(r => r.dia),
+              borderColor: '#E11D48',
+              backgroundColor: 'rgba(225, 29, 72, 0.1)',
+              tension: 0.35,
+              borderWidth: 2.5,
+              pointRadius: 3.5,
+              yAxisID: 'yBP'
+            },
+            {
+              label: 'Pulse (BPM)',
+              data: filtered.map(r => r.hr),
+              borderColor: '#10B981',
+              borderDash: [5, 5],
+              tension: 0.35,
+              borderWidth: 2,
+              pointRadius: 3,
+              yAxisID: 'yHR'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#D4D4D8', usePointStyle: true, font: { family: 'Inter', size: 12 } } },
+            tooltip: { backgroundColor: '#141418', titleColor: '#fff', bodyColor: '#D4D4D8', borderColor: '#2A2A34', borderWidth: 1 }
+          },
+          scales: {
+            x: { ticks: { color: '#A1A1AA' }, grid: { color: 'rgba(42, 42, 52, 0.45)' } },
+            yBP: {
+              type: 'linear', position: 'left',
+              title: { display: true, text: 'mmHg', color: '#D4AF37', font: { size: 11 } },
+              ticks: { color: '#A1A1AA' },
+              grid: { color: 'rgba(42, 42, 52, 0.45)' }
+            },
+            yHR: {
+              type: 'linear', position: 'right',
+              title: { display: true, text: 'BPM', color: '#10B981', font: { size: 11 } },
+              ticks: { color: '#10B981' },
+              grid: { drawOnChartArea: false }
+            }
+          }
+        }
+      });
+    }
+
+    /* =====================================================================
+       BP & HR LOG (CRUD + SEARCH)
+    ===================================================================== */
+    function renderLogTable() {
+      const tbody = document.getElementById('logTableBody');
+      const query = document.getElementById('searchLogInput').value.trim().toLowerCase();
+
+      const filtered = readings.filter(r => {
+        if (!query) return true;
+        const st = classifyBP(r.sys, r.dia).label.toLowerCase();
+        return (r.tag || '').toLowerCase().includes(query) ||
+               (r.notes || '').toLowerCase().includes(query) ||
+               st.includes(query) ||
+               `${r.sys}/${r.dia}`.includes(query);
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-10 text-center text-zinc-500 text-sm">${readings.length === 0 ? 'No saved readings yet.' : 'No matching entries found.'}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => {
+        const status = classifyBP(r.sys, r.dia);
+        const dt = new Date(r.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const safeNotes = (r.notes || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `
+          <tr class="hover:bg-card/70 transition">
+            <td class="px-4 py-3 whitespace-nowrap text-xs text-zinc-300">${dt}</td>
+            <td class="px-4 py-3 whitespace-nowrap font-semibold text-white tabular-nums">${r.sys}/${r.dia}</td>
+            <td class="px-4 py-3 whitespace-nowrap text-emeraldStatus font-medium tabular-nums">${r.hr} <span class="text-[11px] text-zinc-500">BPM</span></td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${status.cls}">${status.label}</span>
+            </td>
+            <td class="px-4 py-3 text-xs text-zinc-400 max-w-[180px] truncate">
+              <span class="text-gold font-medium">${r.tag || 'Resting'}</span>${safeNotes ? ' · ' + safeNotes : ''}
+            </td>
+            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+              <button onclick="editReading('${r.id}')" class="text-xs text-gold hover:text-yellow-300 font-medium px-2 py-1 rounded hover:bg-gold/10 transition">Edit</button>
+              <button onclick="deleteReading('${r.id}')" class="text-xs text-crimson hover:text-rose-300 font-medium px-2 py-1 rounded hover:bg-crimson/10 transition">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('searchLogInput').addEventListener('input', renderLogTable);
+
+    function editReading(id) {
+      const r = readings.find(item => item.id === id);
+      if (!r) return;
+      document.getElementById('editingId').value = r.id;
+      document.getElementById('inputSys').value = r.sys;
+      document.getElementById('inputDia').value = r.dia;
+      document.getElementById('inputHr').value = r.hr;
+      document.getElementById('inputTag').value = r.tag || 'Resting';
+      document.getElementById('inputDateTime').value = getLocalDateTimeValue(new Date(r.timestamp));
+      document.getElementById('inputNotes').value = r.notes || '';
+      document.getElementById('formHeading').textContent = 'Edit Reading';
+      document.getElementById('submitReadingBtn').textContent = 'Update Reading';
+      document.getElementById('cancelEditBtn').classList.remove('hidden');
+      updateFormCategoryPreview();
+      showToast('Editing entry — update values and save.');
+    }
+
+    function resetFormMode() {
+      document.getElementById('readingForm').reset();
+      document.getElementById('editingId').value = '';
+      document.getElementById('formHeading').textContent = 'Log Reading';
+      document.getElementById('submitReadingBtn').textContent = 'Save Reading';
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+      resetDateTimeInput();
+      updateFormCategoryPreview();
+    }
+    document.getElementById('cancelEditBtn').addEventListener('click', resetFormMode);
+
+    function deleteReading(id) {
+      openConfirm('Delete Entry', 'Are you sure you want to delete this reading?', () => {
+        readings = readings.filter(r => r.id !== id);
+        saveReadings();
+        refreshAllViews();
+        showToast('Reading deleted.');
+      });
+    }
+
+    function updateFormCategoryPreview() {
+      const sys = parseInt(document.getElementById('inputSys').value, 10);
+      const dia = parseInt(document.getElementById('inputDia').value, 10);
+      const badge = document.getElementById('formCategoryPreview');
+      if (!sys || !dia) {
+        badge.textContent = 'Enter BP';
+        badge.className = 'text-xs px-2.5 py-1 rounded-full bg-card text-zinc-400 border border-borderline font-medium';
+        return;
+      }
+      const st = classifyBP(sys, dia);
+      badge.textContent = st.label;
+      badge.className = `text-xs px-2.5 py-1 rounded-full border font-semibold ${st.cls}`;
+    }
+    document.getElementById('inputSys').addEventListener('input', updateFormCategoryPreview);
+    document.getElementById('inputDia').addEventListener('input', updateFormCategoryPreview);
+
+    document.getElementById('readingForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const editId = document.getElementById('editingId').value;
+      const sys = parseInt(document.getElementById('inputSys').value, 10);
+      const dia = parseInt(document.getElementById('inputDia').value, 10);
+      const hr = parseInt(document.getElementById('inputHr').value, 10);
+      const tag = document.getElementById('inputTag').value;
+      const dtVal = document.getElementById('inputDateTime').value;
+      const notes = document.getElementById('inputNotes').value.trim();
+
+      if (sys <= dia) {
+        showToast('Systolic pressure must be higher than Diastolic.');
+        return;
+      }
+
+      const timestamp = dtVal ? new Date(dtVal).toISOString() : new Date().toISOString();
+
+      if (editId) {
+        const idx = readings.findIndex(r => r.id === editId);
+        if (idx !== -1) {
+          readings[idx] = { ...readings[idx], sys, dia, hr, tag, timestamp, notes };
+        }
+        showToast('Reading updated.');
+      } else {
+        readings.unshift({
+          id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          timestamp, sys, dia, hr, tag, notes
+        });
+        showToast('Reading saved.');
+      }
+
+      readings.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+      saveReadings();
+      resetFormMode();
+      refreshAllViews();
+    });
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      if (readings.length === 0) { showToast('History is already empty.'); return; }
+      openConfirm('Clear All History', 'This will permanently delete all saved readings on this device.', () => {
+        readings = [];
+        saveReadings();
+        refreshAllViews();
+        showToast('All readings cleared.');
+      });
+    });
+
+    /* =====================================================================
+       CSV EXPORT
+    ===================================================================== */
+    function exportCSV() {
+      if (readings.length === 0) { showToast('No readings to export yet.'); return; }
+      const headers = ['DateTime', 'Systolic (mmHg)', 'Diastolic (mmHg)', 'Heart Rate (BPM)', 'AHA Status', 'Activity', 'Notes'];
+      const rows = readings.map(r => {
+        const st = classifyBP(r.sys, r.dia).label;
+        const notes = `"${(r.notes || '').replace(/"/g, '""')}"`;
+        return [new Date(r.timestamp).toISOString(), r.sys, r.dia, r.hr, st, r.tag || 'Resting', notes].join(',');
+      });
+      const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pulsetrack_export_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('CSV exported successfully.');
+    }
+    document.getElementById('dashExportBtn').addEventListener('click', exportCSV);
+    document.getElementById('logExportBtn').addEventListener('click', exportCSV);
+
+    /* =====================================================================
+       LIVE PULSE CHECK (PPG), AUDIO BEEP & PROGRESS RING
+    ===================================================================== */
+    const ppgVideo = document.getElementById('ppgVideo');
+    const ppgSampleCanvas = document.getElementById('ppgSampleCanvas');
+    const ppgSampleCtx = ppgSampleCanvas.getContext('2d', { willReadFrequently: true });
+    const waveformCanvas = document.getElementById('waveformCanvas');
+    const waveCtx = waveformCanvas.getContext('2d');
+    const ppgStatusBadge = document.getElementById('ppgStatusBadge');
+    const ppgBpmDisplay = document.getElementById('ppgBpmDisplay');
+    const ppgScanHint = document.getElementById('ppgScanHint');
+    const ppgVideoPlaceholder = document.getElementById('ppgVideoPlaceholder');
+    const toggleCameraBtn = document.getElementById('toggleCameraBtn');
+    const toggleSimBtn = document.getElementById('toggleSimBtn');
+    const torchToggleBtn = document.getElementById('torchToggleBtn');
+    const useBpmBtn = document.getElementById('useBpmBtn');
+    const scanProgressCircle = document.getElementById('scanProgressCircle');
+    const scanTimerText = document.getElementById('scanTimerText');
+    const RING_CIRCUMFERENCE = 213.628;
+
+    function playPulseBeep() {
+      if (!document.getElementById('audioBeepToggle').checked) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 660;
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.09);
+      } catch (e) { /* audio optional */ }
+    }
+
+    function updateProgressRing() {
+      if (ppgMode === 'idle') {
+        scanProgressCircle.style.strokeDashoffset = RING_CIRCUMFERENCE;
+        scanTimerText.textContent = '15s';
+        return;
+      }
+      const elapsed = performance.now() - scanStartTime;
+      const pct = Math.min(elapsed / SCAN_DURATION_MS, 1);
+      scanProgressCircle.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - pct);
+      const remaining = Math.max(0, Math.ceil((SCAN_DURATION_MS - elapsed) / 1000));
+      scanTimerText.textContent = remaining === 0 ? 'Done' : `${remaining}s`;
+    }
+
+    function resizeWaveformCanvas() {
+      const rect = waveformCanvas.parentElement.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        waveformCanvas.width = rect.width;
+        waveformCanvas.height = rect.height;
+      }
+      drawWaveform();
+    }
+    window.addEventListener('resize', resizeWaveformCanvas);
+
+    function drawWaveform() {
+      const w = waveformCanvas.width;
+      const h = waveformCanvas.height;
+      waveCtx.clearRect(0, 0, w, h);
+
+      waveCtx.strokeStyle = '#191922';
+      waveCtx.lineWidth = 1;
+      for (let x = 0; x < w; x += 36) {
+        waveCtx.beginPath(); waveCtx.moveTo(x, 0); waveCtx.lineTo(x, h); waveCtx.stroke();
+      }
+      for (let y = 0; y < h; y += 36) {
+        waveCtx.beginPath(); waveCtx.moveTo(0, y); waveCtx.lineTo(w, y); waveCtx.stroke();
+      }
+
+      if (waveformBuffer.length < 2) return;
+      const min = Math.min(...waveformBuffer);
+      const max = Math.max(...waveformBuffer);
+      const range = max - min || 1;
+
+      waveCtx.beginPath();
+      waveCtx.strokeStyle = '#E11D48';
+      waveCtx.lineWidth = 2.6;
+      waveCtx.lineJoin = 'round';
+      waveformBuffer.forEach((val, idx) => {
+        const x = (idx / (waveformBuffer.length - 1)) * w;
+        const y = h - 22 - ((val - min) / range) * (h - 44);
+        if (idx === 0) waveCtx.moveTo(x, y);
+        else waveCtx.lineTo(x, y);
+      });
+      waveCtx.stroke();
+    }
+
+    function stopPPG() {
+      if (ppgAnimId) { cancelAnimationFrame(ppgAnimId); ppgAnimId = null; }
+      if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+      torchEnabled = false;
+      torchToggleBtn.disabled = true;
+      torchToggleBtn.textContent = 'Flash/Torch: Off';
+      ppgVideo.srcObject = null;
+      ppgVideo.classList.add('hidden');
+      ppgVideoPlaceholder.classList.remove('hidden');
+      ppgMode = 'idle';
+      ppgStatusBadge.textContent = 'Idle';
+      ppgStatusBadge.className = 'text-xs px-2.5 py-1 rounded-full bg-card text-zinc-400 border border-borderline';
+      toggleCameraBtn.textContent = 'Start Live Camera PPG';
+      toggleSimBtn.textContent = 'Simulate Pulse (Demo)';
+      updateProgressRing();
+    }
+
+    async function startCameraPPG() {
+      stopPPG();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Camera API not available. Use Simulate Pulse (Demo).');
+        return;
+      }
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        ppgVideo.srcObject = cameraStream;
+        await ppgVideo.play();
+        ppgVideo.classList.remove('hidden');
+        ppgVideoPlaceholder.classList.add('hidden');
+
+        const track = cameraStream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === 'function' && track.getCapabilities().torch) {
+          torchToggleBtn.disabled = false;
+        }
+
+        ppgMode = 'camera';
+        waveformBuffer = [];
+        redHistory = [];
+        beatIntervals = [];
+        lastBeatTime = 0;
+        scanStartTime = performance.now();
+        ppgStatusBadge.textContent = 'Live Camera';
+        ppgStatusBadge.className = 'text-xs px-2.5 py-1 rounded-full bg-crimson/20 text-crimson border border-crimson/40 animate-pulse';
+        ppgScanHint.textContent = 'Keep your fingertip steady over the lens...';
+        toggleCameraBtn.textContent = 'Stop Camera PPG';
+        resizeWaveformCanvas();
+        processCameraFrame();
+      } catch (e) {
+        showToast('Camera access denied/unavailable. Try Simulate Pulse (Demo).');
+      }
+    }
+
+    torchToggleBtn.addEventListener('click', async () => {
+      if (!cameraStream) return;
+      const track = cameraStream.getVideoTracks()[0];
+      try {
+        torchEnabled = !torchEnabled;
+        await track.applyConstraints({ advanced: [{ torch: torchEnabled }] });
+        torchToggleBtn.textContent = torchEnabled ? 'Flash/Torch: On' : 'Flash/Torch: Off';
+      } catch (e) {
+        showToast('Torch control is not supported on this device.');
+      }
+    });
+
+    function processCameraFrame() {
+      if (ppgMode !== 'camera') return;
+      updateProgressRing();
+      if (ppgVideo.readyState >= 2) {
+        ppgSampleCtx.drawImage(ppgVideo, 0, 0, 64, 64);
+        const data = ppgSampleCtx.getImageData(0, 0, 64, 64).data;
+        let redSum = 0;
+        for (let i = 0; i < data.length; i += 4) redSum += data[i];
+        const redAvg = redSum / (data.length / 4);
+        waveformBuffer.push(redAvg);
+        if (waveformBuffer.length > 150) waveformBuffer.shift();
+
+        redHistory.push(redAvg);
+        if (redHistory.length > 50) redHistory.shift();
+        if (redHistory.length > 20) {
+          const avg = redHistory.reduce((a, b) => a + b, 0) / redHistory.length;
+          const prev = redHistory[redHistory.length - 2];
+          const now = performance.now();
+          if (prev > avg && redAvg <= avg && now - lastBeatTime > 400) {
+            playPulseBeep();
+            if (lastBeatTime > 0) {
+              const dt = now - lastBeatTime;
+              if (dt >= 400 && dt <= 1500) {
+                beatIntervals.push(dt);
+                if (beatIntervals.length > 8) beatIntervals.shift();
+                currentEstimatedBpm = Math.round(60000 / (beatIntervals.reduce((a, b) => a + b, 0) / beatIntervals.length));
+                ppgBpmDisplay.textContent = currentEstimatedBpm;
+                useBpmBtn.disabled = false;
+              }
+            }
+            lastBeatTime = now;
+          }
+        }
+        drawWaveform();
+      }
+      ppgAnimId = requestAnimationFrame(processCameraFrame);
+    }
+
+    function startSimulation() {
+      stopPPG();
+      ppgMode = 'sim';
+      waveformBuffer = [];
+      simPhase = 0;
+      scanStartTime = performance.now();
+      currentEstimatedBpm = simTargetBpm;
+      ppgBpmDisplay.textContent = simTargetBpm;
+      useBpmBtn.disabled = false;
+      ppgStatusBadge.textContent = 'Simulating (Demo)';
+      ppgStatusBadge.className = 'text-xs px-2.5 py-1 rounded-full bg-gold/20 text-gold border border-gold/40';
+      ppgScanHint.textContent = `Simulated ${simTargetBpm} BPM optical waveform active.`;
+      toggleSimBtn.textContent = 'Stop Simulation';
+      resizeWaveformCanvas();
+
+      function step() {
+        if (ppgMode !== 'sim') return;
+        updateProgressRing();
+        const phaseInc = (simTargetBpm / 60) * ((Math.PI * 2) / 60);
+        simPhase += phaseInc;
+        const p = simPhase % (Math.PI * 2);
+
+        // Realistic PPG / PQRST-inspired waveform
+        const beat = Math.exp(-Math.pow((p - 1.4) * 3.0, 2)) + 0.35 * Math.exp(-Math.pow((p - 2.35) * 3.2, 2)) - 0.12 * Math.exp(-Math.pow((p - 1.0) * 6.0, 2));
+        const val = beat + (Math.random() - 0.5) * 0.025;
+        waveformBuffer.push(val);
+        if (waveformBuffer.length > 150) waveformBuffer.shift();
+
+        // Trigger optional audio beep on peak
+        if (p > 1.35 && p < 1.55) {
+          if (!lastBeepPhase) { playPulseBeep(); lastBeepPhase = true; }
+        } else {
+          lastBeepPhase = false;
+        }
+
+        drawWaveform();
+        ppgAnimId = requestAnimationFrame(step);
+      }
+      step();
+    }
+
+    document.querySelectorAll('.sim-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        simTargetBpm = parseInt(btn.dataset.bpm, 10);
+        document.querySelectorAll('.sim-preset-btn').forEach(b => {
+          b.className = 'sim-preset-btn py-2 px-2 rounded-xl text-xs font-medium bg-card text-zinc-300 border border-borderline hover:border-gold/50 transition';
+        });
+        btn.className = 'sim-preset-btn py-2 px-2 rounded-xl text-xs font-semibold bg-gold/20 text-gold border border-gold/50 transition';
+        if (ppgMode === 'sim') {
+          currentEstimatedBpm = simTargetBpm;
+          ppgBpmDisplay.textContent = simTargetBpm;
+          ppgScanHint.textContent = `Simulated ${simTargetBpm} BPM optical waveform active.`;
+        }
+      });
+    });
+
+    toggleCameraBtn.addEventListener('click', () => ppgMode === 'camera' ? stopPPG() : startCameraPPG());
+    toggleSimBtn.addEventListener('click', () => ppgMode === 'sim' ? stopPPG() : startSimulation());
+
+    useBpmBtn.addEventListener('click', () => {
+      if (!currentEstimatedBpm) return;
+      document.getElementById('inputHr').value = currentEstimatedBpm;
+      switchTab('log');
+      showToast(`Transferred ${currentEstimatedBpm} BPM to Log form.`);
+    });
+
+    /* =====================================================================
+       INSIGHTS & PRESENTER GUIDE
+    ===================================================================== */
+    function renderInsights() {
+      const emptyMsg = document.getElementById('insightsEmptyMsg');
+      const grid = document.getElementById('insightsStatsGrid');
+
+      const counts = { 'Normal': 0, 'Elevated': 0, 'Stage 1': 0, 'Stage 2': 0, 'Crisis': 0 };
+
+      if (readings.length === 0) {
+        emptyMsg.classList.remove('hidden');
+        grid.classList.add('hidden');
+      } else {
+        emptyMsg.classList.add('hidden');
+        grid.classList.remove('hidden');
+
+        const avgSys = Math.round(readings.reduce((a, r) => a + r.sys, 0) / readings.length);
+        const avgDia = Math.round(readings.reduce((a, r) => a + r.dia, 0) / readings.length);
+        const avgHr = Math.round(readings.reduce((a, r) => a + r.hr, 0) / readings.length);
+
+        const sortedBySys = [...readings].sort((a, b) => b.sys - a.sys);
+        const high = sortedBySys[0];
+        const low = sortedBySys[sortedBySys.length - 1];
+
+        document.getElementById('ins-avg-bp').textContent = `${avgSys}/${avgDia}`;
+        document.getElementById('ins-avg-hr').textContent = `${avgHr} BPM`;
+        document.getElementById('ins-high-bp').textContent = `${high.sys}/${high.dia}`;
+        document.getElementById('ins-high-date').textContent = new Date(high.timestamp).toLocaleDateString();
+        document.getElementById('ins-low-bp').textContent = `${low.sys}/${low.dia}`;
+        document.getElementById('ins-low-date').textContent = new Date(low.timestamp).toLocaleDateString();
+
+        readings.forEach(r => {
+          const k = classifyBP(r.sys, r.dia).key;
+          if (counts[k] !== undefined) counts[k]++;
+        });
+      }
+
+      const ctx = document.getElementById('categoryChart').getContext('2d');
+      if (categoryChart) categoryChart.destroy();
+      categoryChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Normal', 'Elevated', 'Stage 1', 'Stage 2', 'Crisis'],
+          datasets: [{
+            label: 'Readings Count',
+            data: [counts['Normal'], counts['Elevated'], counts['Stage 1'], counts['Stage 2'], counts['Crisis']],
+            backgroundColor: ['#10B981', '#D4AF37', '#F59E0B', '#E11D48', '#BE123C'],
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#D4D4D8' }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: '#A1A1AA' }, grid: { color: 'rgba(42,42,52,0.45)' } }
+          }
+        }
+      });
+    }
+
+    document.getElementById('guideAccordionBtn').addEventListener('click', () => {
+      document.getElementById('guideAccordionContent').classList.toggle('hidden');
+      document.getElementById('guideChevron').classList.toggle('rotate-180');
+    });
+
+    /* =====================================================================
+       INIT
+    ===================================================================== */
+    function refreshAllViews() {
+      renderDashboard();
+      renderLogTable();
+      renderInsights();
+    }
+
+    loadReadings();
+    resetDateTimeInput();
+    refreshAllViews();
+  </script>
+</body>
+</html>
